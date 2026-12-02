@@ -28,6 +28,12 @@ const HEADERS = [
   "Status Pendaftaran"
 ];
 
+function doGet() {
+  return ContentService
+    .createTextOutput(JSON.stringify({ status: "ok", message: "Webhook PPDB aktif dan siap menerima data." }))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
 function doPost(e) {
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);

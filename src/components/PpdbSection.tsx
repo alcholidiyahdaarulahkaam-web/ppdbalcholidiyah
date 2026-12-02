@@ -7,7 +7,7 @@ import { getAcademicYearInfo } from "../utils/academicYear";
 // Tempel URL Web App hasil deploy Google Apps Script di sini (atau set VITE_GOOGLE_SCRIPT_WEBHOOK_URL di .env)
 const GOOGLE_SCRIPT_WEBHOOK_URL =
   import.meta.env.VITE_GOOGLE_SCRIPT_WEBHOOK_URL ||
-  "https://script.google.com/macros/s/PASTE_YOUR_WEB_APP_URL_ID/exec";
+  "https://script.google.com/macros/s/AKfycbxh-ax-LT1PUcydVqRiPp8J5DaeQCY4ldk5OYwibpJpdUj2dRkKdP0tWXEWAK4x7uRo/exec";
 
 export default function PpdbSection() {
   const academicYear = getAcademicYearInfo();
@@ -110,11 +110,14 @@ export default function PpdbSection() {
         await fetch(GOOGLE_SCRIPT_WEBHOOK_URL, {
           method: "POST",
           mode: "no-cors",
+          keepalive: true,
           headers: {
             "Content-Type": "text/plain;charset=utf-8"
           },
           body: JSON.stringify(payload)
         });
+      } else {
+        console.warn("GOOGLE_SCRIPT_WEBHOOK_URL belum diisi dengan URL Web App Google Apps Script Anda.");
       }
 
       // Beri jeda singkat ~500ms agar request selesai dikirim browser sebelum redirect
