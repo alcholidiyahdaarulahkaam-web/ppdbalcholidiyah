@@ -1,8 +1,13 @@
 import React, { useState } from "react";
 import { motion } from "motion/react";
-import { CheckCircle2, Send, HelpCircle, Phone, FileText } from "lucide-react";
+import { CheckCircle2, Send, HelpCircle, Phone, FileText, Loader2, ExternalLink } from "lucide-react";
 import { REGISTRATION_REQUIREMENTS, CONTACT_PERSONS } from "../data";
 import { getAcademicYearInfo } from "../utils/academicYear";
+
+// Tempel URL Web App hasil deploy Google Apps Script di sini (atau set VITE_GOOGLE_SCRIPT_WEBHOOK_URL di .env)
+const GOOGLE_SCRIPT_WEBHOOK_URL =
+  import.meta.env.VITE_GOOGLE_SCRIPT_WEBHOOK_URL ||
+  "https://script.google.com/macros/s/PASTE_YOUR_WEB_APP_URL_ID/exec";
 
 export default function PpdbSection() {
   const academicYear = getAcademicYearInfo();
@@ -10,7 +15,7 @@ export default function PpdbSection() {
   const [formData, setFormData] = useState({
     fullName: "",
     birthDetails: "",
-    gender: "Laki-laki",
+    gender: "Laki-laki (Santriawan)",
     parentName: "",
     address: "",
     level: "MTs (Madrasah Tsanawiyah)",
@@ -19,6 +24,8 @@ export default function PpdbSection() {
   });
 
   const [formError, setFormError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [lastWaUrl, setLastWaUrl] = useState("");
 
   const levels = [
     "MI (Madrasah Ibtidaiyah)",
@@ -37,32 +44,92 @@ export default function PpdbSection() {
     setFormError(""); // Reset error on change
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
 
-    // Basic Validation
-    if (!formData.fullName || !formData.birthDetails || !formData.parentName || !formData.address || !formData.parentWhatsapp) {
+    // Validasi seluruh field wajib
+    if (
+      !formData.fullName.trim() ||
+      !formData.birthDetails.trim() ||
+      !formData.gender.trim() ||
+      !formData.parentName.trim() ||
+      !formData.level.trim() ||
+      !formData.parentWhatsapp.trim() ||
+      !formData.address.trim() ||
+      !formData.selectedContact.trim()
+    ) {
       setFormError("Mohon lengkapi semua bidang formulir sebelum melanjutkan.");
       return;
     }
 
-    // Format Message for WhatsApp
+    setFormError("");
+    setLastWaUrl("");
+    setIsSubmitting(true);
+
+    const selectedAdmin =
+      CONTACT_PERSONS.find((c) => c.phone === formData.selectedContact)?.name ??
+      "Administrasi Pondok";
+
+    // Mapping payload JSON sesuai kolom Google Sheets
+    const payload = {
+      nama_lengkap: formData.fullName.trim(),
+      ttl: formData.birthDetails.trim(),
+      jenis_kelamin: formData.gender,
+      nama_wali: formData.parentName.trim(),
+      jenjang: formData.level,
+      no_wa: formData.parentWhatsapp.trim(),
+      alamat: formData.address.trim(),
+      panitia_tujuan: selectedAdmin
+    };
+
+    // Format pesan WhatsApp dengan rekap data pendaftar secara rapi
     const introText = `Assalamualaikum Wr. Wb. Panitia PPDB PP. Al-Cholidiyah Daarul Ahkaam,\nsaya ingin mengajukan pendaftaran santri baru untuk tahun ajaran ${academicYear.formatted}. Berikut rincian datanya:\n\n`;
-    const bodyText = `• *Nama Calon Santri:* ${formData.fullName}\n` +
-                     `• *Tempat / Tgl Lahir:* ${formData.birthDetails}\n` +
-                     `• *Jenis Kelamin:* ${formData.gender}\n` +
-                     `• *Nama Orang Tua / Wali:* ${formData.parentName}\n` +
-                     `• *Alamat Lengkap:* ${formData.address}\n` +
-                     `• *Jenjang Pilihan:* ${formData.level}\n` +
-                     `• *No. WhatsApp Orang Tua:* ${formData.parentWhatsapp}\n\n`;
-    const outroText = "Mohon bimbingan dan langkah selanjutnya untuk penyerahan berkas fisik. Terima kasih. Wassalamualaikum Wr. Wb.";
+    const bodyText =
+      `• *Nama Calon Santri:* ${payload.nama_lengkap}\n` +
+      `• *Tempat / Tgl Lahir:* ${payload.ttl}\n` +
+      `• *Jenis Kelamin:* ${payload.jenis_kelamin}\n` +
+      `• *Nama Orang Tua / Wali:* ${payload.nama_wali}\n` +
+      `• *Jenjang Pilihan:* ${payload.jenjang}\n` +
+      `• *No. WhatsApp Orang Tua:* ${payload.no_wa}\n` +
+      `• *Alamat Lengkap:* ${payload.alamat}\n` +
+      `• *Panitia Tujuan:* ${payload.panitia_tujuan}\n\n`;
+    const outroText =
+      "Mohon bimbingan dan langkah selanjutnya untuk penyerahan berkas fisik. Terima kasih. Wassalamualaikum Wr. Wb.";
 
     const fullMessage = introText + bodyText + outroText;
     const encodedMessage = encodeURIComponent(fullMessage);
-
-    // Redirect to the chosen Admin's WhatsApp
     const waUrl = `https://wa.me/${formData.selectedContact}?text=${encodedMessage}`;
-    window.open(waUrl, "_blank");
+
+    try {
+      const isWebhookConfigured =
+        Boolean(GOOGLE_SCRIPT_WEBHOOK_URL) &&
+        !GOOGLE_SCRIPT_WEBHOOK_URL.includes("PASTE_YOUR_WEB_APP_URL_ID");
+
+      if (isWebhookConfigured) {
+        await fetch(GOOGLE_SCRIPT_WEBHOOK_URL, {
+          method: "POST",
+          mode: "no-cors",
+          headers: {
+            "Content-Type": "text/plain;charset=utf-8"
+          },
+          body: JSON.stringify(payload)
+        });
+      }
+
+      // Beri jeda singkat ~500ms agar request selesai dikirim browser sebelum redirect
+      await new Promise((resolve) => setTimeout(resolve, 500));
+
+      setLastWaUrl(waUrl);
+      window.open(waUrl, "_blank");
+    } catch (error) {
+      console.error("Gagal menyimpan data ke Google Sheets:", error);
+      // Tetap arahkan ke WhatsApp meskipun webhook gagal agar pendaftaran santri tidak terhambat
+      setLastWaUrl(waUrl);
+      window.open(waUrl, "_blank");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -223,8 +290,8 @@ export default function PpdbSection() {
                     onChange={handleInputChange}
                     className="w-full px-4 py-3 rounded-2xl border border-slate-200 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 text-slate-800 text-sm outline-none bg-white transition-all duration-200 cursor-pointer"
                   >
-                    <option value="Laki-laki">Laki-laki (Santriawan)</option>
-                    <option value="Perempuan">Perempuan (Santriwati)</option>
+                    <option value="Laki-laki (Santriawan)">Laki-laki (Santriawan)</option>
+                    <option value="Perempuan (Santriwati)">Perempuan (Santriwati)</option>
                   </select>
                 </div>
               </div>
@@ -327,13 +394,38 @@ export default function PpdbSection() {
                 </div>
               </div>
 
+              {lastWaUrl && (
+                <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl text-xs sm:text-sm font-medium flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <span>Data pendaftaran tercatat. Jika WhatsApp belum terbuka otomatis, klik tombol di samping:</span>
+                  <a
+                    href={lastWaUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl whitespace-nowrap transition-colors"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    Buka WhatsApp
+                  </a>
+                </div>
+              )}
+
               {/* Submit Button */}
               <button
                 type="submit"
-                className="w-full py-4.5 px-6 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-base rounded-2xl shadow-xl shadow-emerald-100 hover:shadow-emerald-200/50 hover:-translate-y-0.5 transition-all duration-300 cursor-pointer flex items-center justify-center gap-2"
+                disabled={isSubmitting}
+                className="w-full py-4.5 px-6 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 disabled:cursor-not-allowed disabled:hover:translate-y-0 text-white font-bold text-base rounded-2xl shadow-xl shadow-emerald-100 hover:shadow-emerald-200/50 hover:-translate-y-0.5 transition-all duration-300 cursor-pointer flex items-center justify-center gap-2"
               >
-                <Send className="w-4 h-4 text-white" />
-                Kirim Pendaftaran Santri Baru via WhatsApp
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 text-white animate-spin" />
+                    Menyimpan &amp; Mengarahkan ke WA...
+                  </>
+                ) : (
+                  <>
+                    <Send className="w-4 h-4 text-white" />
+                    Kirim Pendaftaran Santri Baru via WhatsApp
+                  </>
+                )}
               </button>
             </form>
           </motion.div>
