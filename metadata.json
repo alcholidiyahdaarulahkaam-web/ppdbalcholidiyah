@@ -1,0 +1,8 @@
+{
+  "name": "PP. Al-Cholidiyah",
+  "description": "Website pendaftaran santri baru (PPDB 2026-2027) PP. Al-Cholidiyah Daarul Ahkaam Madiun dengan integrasi WhatsApp dan peta lokasi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
